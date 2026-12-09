@@ -1,17 +1,10 @@
-# ============================================================
-# 02.CB_Simulation_TE.R
-# Main Cases 1/2/3 x 7 true TE values x n=200/300/600.
-# Tables and plots compare Ordinary, BC1 and BC2; plot rows=Case, columns=n.
-# Run from the 02.Github project root (the folder containing functions/).
-# Original data generators, fitting and BCA formulas are unchanged.
-# ============================================================
+# CB total-effect sensitivity simulation for manuscript Section 4.2.
+# Run from the project root containing functions/.
 
 source('./functions/00.basic_functions.R')
 source('./functions/02.CB_functions.R')
 
-# ------------------------------------------------------------
 # 1) Settings and all three baseline main Cases
-# ------------------------------------------------------------
 u <- 4
 x1 <- 1
 x2 <- 0
@@ -114,10 +107,7 @@ dir.create(data_folder, recursive = TRUE, showWarnings = FALSE)
 dir.create(result_folder, recursive = TRUE, showWarnings = FALSE)
 write.csv(parameter_sets_CB, paste0(result_folder, 'True_parameter_sets_CB_TE.csv'), row.names = FALSE)
 
-# ------------------------------------------------------------
 # 2) Simulation Data Containers
-# ------------------------------------------------------------
-# Pre-allocate arrays for Monte Carlo results.
 CASE.NIE     <- array()
 CASE.NIE_BC1 <- array(); CASE.NIE_BC2 <- array()
 CASE.NDE     <- array()
@@ -125,13 +115,8 @@ CASE.NDE_BC1 <- array(); CASE.NDE_BC2 <- array()
 CASE.MP      <- array()
 CASE.MP_BC1 <- array(); CASE.MP_BC2 <- array()
 
-
-# ------------------------------------------------------------
 # 2-1) Simulation Loop (Data Generation → Estimation → Store)
-# ------------------------------------------------------------
 separation_summary <- data.frame()
-# For each scenario i and sample size N, run M Monte Carlo iterations.
-# [PERFORMANCE] Main Monte Carlo PSOCK worker setting (Mac/Windows).
 # main_workers=1L uses original, strictly serial code.
 # main_workers>1L generates ALL Surv.sim draws on parent in the old order;
 # only deterministic model fitting and BCA are distributed.
@@ -161,7 +146,7 @@ for (i in seq_len(n_scenarios)) {
   for (N in N_values) {
     theta_sim <- theta_true[, i]
     beta_sim  <- beta_true[, i]
-    
+
     # Reset all results for this scenario; skipped rows remain NA.
     CASE.NIE <- rep(NA_real_, M)
     CASE.NIE_BC1 <- rep(NA_real_, M)
@@ -175,22 +160,18 @@ for (i in seq_len(n_scenarios)) {
     CASE.separation_med <- rep(FALSE, M)
     CASE.separation_out <- rep(FALSE, M)
     # Keep the original fixed M draws. Separated draws are not replaced.
-    
-    ############################# Simulation ##############################
+
     if (is.null(main_cluster)) {
     for (m in 1:M) {
-      
-      # --------------------------------------------------------
+
       # Data Generation
-      # --------------------------------------------------------
       Dat <- Surv.sim.cb(n = N, beta = beta_sim, theta = theta_sim)
       Xc <- Dat$x[, 1]; Mc <- Dat$x[, 2]; Uc <- Dat$x[, 3:ncol(Dat$x)]
       Yc <- Dat$y
       data <- data.frame(Yc, Xc, Mc, Uc)
-      # [SPEED] Same reusable mediator/outcome design matrices as BC and BB.
       .fast_med <- FAST_design(data, "mediator")
       .fast_out <- FAST_design(data, "outcome")
-      
+
       # Build model formulas depending on the dimensionality of U
       if (is.null(colnames(Uc)) == TRUE) {
         med_formula <- as.formula("Mc ~ Xc + Uc")
@@ -199,31 +180,25 @@ for (i in seq_len(n_scenarios)) {
         med_formula <- as.formula(paste0("Mc ~ Xc + ", paste0(colnames(Uc), collapse = "+")))
         out_formula <- as.formula(paste0("Yc ~ Xc + Mc + Xc:Mc + ", paste0(colnames(Uc), collapse = "+")))
       }
-      
+
       # Diagnose logistic models before ordinary fitting.
       CASE.separation_med[m] <- FAST_has_separation(med_formula, data, "mediator", .fast_med)
       if (CASE.separation_med[m] || CASE.separation_out[m]) {
         # All effect estimates for this replication remain NA.
         next
       }
-      
-      # --------------------------------------------------------
+
       # Mediation Model (Logistic for Binary Mediator)
-      # --------------------------------------------------------
       Med <- FAST_fit_glm(med_formula, data = data, role = "mediator", design = .fast_med)
-      # Skip this iteration if coefficients contain NA
       if (any(is.na(coef(Med)))) {
         cat(paste0("NA detected in mediation model at iteration ", m, ". Skipping...\n"))
         next
       }
       th        <- summary(Med)$coefficients[, 1]  # theta estimates
       sig_theta <- vcov(Med)                       # Var-Cov of theta
-      
-      # --------------------------------------------------------
+
       # Outcome Model (Linear for Continuous Outcome)
-      # --------------------------------------------------------
       Outcome <- FAST_fit_lm(out_formula, data = data, role = "outcome", design = .fast_out)
-      # Skip this iteration if coefficients contain NA
       if (any(is.na(coef(Outcome)))) {
         cat(paste0("NA detected in outcome model at iteration ", m, ". Skipping...\n"))
         next
@@ -233,10 +208,8 @@ for (i in seq_len(n_scenarios)) {
       beta <- c(beta[1], beta[2], beta[3], beta[length(beta)], beta[4:(length(beta) - 1)])
       sig_beta     <- vcov(Outcome)            # Var-Cov of beta
       sig2_outcome <- summary(Outcome)$sigma^2 # Residual variance (not directly used here)
-      
-      # --------------------------------------------------------
+
       # Joint Covariance–Variance Matrix of (beta, theta)
-      # --------------------------------------------------------
       COV <- VAR.C(beta = beta, th = th, u = u, sig.beta = sig_beta, sig.th = sig_theta)
 
       # Leading coefficient-induced bias, identical to the shared worker path.
@@ -245,10 +218,8 @@ for (i in seq_len(n_scenarios)) {
         beta = beta, th = th,
         outcome_design = .fast_out, mediator_design = .fast_med,
         outcome_cov = sig_beta, mediator_cov = sig_theta)
-      
-      # --------------------------------------------------------
+
       # Estimation (Ordinary + Bias-Corrected)
-      # --------------------------------------------------------
       CASE.CMA       <- BCA.cb(beta = beta, th = th, u = u, x1 = x1, x2 = x2, COV = COV, b_eta = b_eta, n = nrow(data))
       CASE.NIE[m]     <- CASE.CMA$NIE
       CASE.NIE_BC1[m] <- CASE.CMA$NIE_BC1
@@ -259,14 +230,12 @@ for (i in seq_len(n_scenarios)) {
       CASE.MP[m]      <- CASE.CMA$MP
       CASE.MP_BC1[m] <- CASE.CMA$MP_BC1
       CASE.MP_BC2[m] <- CASE.CMA$MP_BC2
-      
+
       if (m %% 100L == 0L || m == M) print(paste0("End ", i, " / ", N, " / ", m, " / ", M))
     }
     } else {
-    # [PERFORMANCE] Main simulation: original draws on parent, deterministic fits on workers.
     for (.start in seq.int(1L, M, by = main_batch_size)) {
       .ids <- seq.int(.start, min(M, .start + main_batch_size - 1L))
-      # Unchanged Surv.sim call and RNG order relative to original for(m in 1:M).
       .datasets <- lapply(.ids, function(.m) Surv.sim.cb(n = N, beta = beta_sim, theta = theta_sim))
       .parts <- split(seq_along(.datasets), rep(seq_len(length(main_cluster)), length.out=length(.datasets)))
       .tasks <- lapply(.parts, function(.idx) .datasets[.idx])
@@ -295,7 +264,7 @@ for (i in seq_len(n_scenarios)) {
       print(paste0("End ", i, " / ", N, " / ", max(.ids), " / ", M))
     }
     }
-    
+
     # Count separated replications once, even if both models separate.
     scenario_counts <- data.frame(
       Scenario = i, Case = scenario_grid$Case[i], TE_index = scenario_grid$TE_index[i],
@@ -309,10 +278,8 @@ for (i in seq_len(n_scenarios)) {
     )
     separation_summary <- rbind(separation_summary, scenario_counts)
     print(scenario_counts)
-    
-    # --------------------------------------------------------
+
     # Save raw simulation outputs for this (i, N)
-    # --------------------------------------------------------
     assign(
       paste0("LIST_CB_i", i, "_N", N),
       data.frame(
@@ -344,8 +311,6 @@ for (i in seq_len(n_scenarios)) {
   }
 }
 
-
-# [PERFORMANCE] Release worker processes after all main MC fits.
 if (!is.null(main_cluster)) {
   parallel::stopCluster(main_cluster)
   main_cluster <- NULL
@@ -358,9 +323,7 @@ write.csv(
   row.names = FALSE
 )
 
-# ------------------------------------------------------------
 # 3) Read saved replications and summarize MP
-# ------------------------------------------------------------
 data_folder <- './Sec4.Simulation/Simulation_data/02.CB_data_TE/'
 result_folder <- './Sec4.Simulation/Simulation_result/02.CB_result_TE/'
 i_values <- seq_len(n_scenarios)
@@ -388,28 +351,26 @@ result_MP <- data.frame(
 # In this unchanged helper the temporary Case column stores Scenario i.
 # It is renamed to Scenario before the true original Case is joined below.
 Simulation_summary_CB <- function(df, i, N, alpha = 0) {
-  
-  #### MP
+
+  # MP
   MP <- alpha_trim_values(df$MP, alpha)
   Est_MP     <- mean(MP, na.rm = TRUE)
   Var10_MP   <- 10 * var(MP, na.rm = TRUE)
   Bias_MP    <- Est_MP - true_value_CB[i, "TrueMP"]
   Rbias100_MP <- 100 * (Est_MP - true_value_CB[i, "TrueMP"]) / true_value_CB[i, "TrueMP"]
-  
-  
+
   MP_BC1 <- alpha_trim_values(df$MP_BC1, alpha)
   Est_MP_BC1   <- mean(MP_BC1, na.rm = TRUE)
   Var10_MP_BC1 <- 10 * var(MP_BC1, na.rm = TRUE)
   Bias_MP_BC1  <- Est_MP_BC1 - true_value_CB[i, "TrueMP"]
   Rbias100_MP_BC1 <- 100 * (Est_MP_BC1 - true_value_CB[i, "TrueMP"]) / true_value_CB[i, "TrueMP"]
-  
-  
+
   MP_BC2 <- alpha_trim_values(df$MP_BC2, alpha)
   Est_MP_BC2   <- mean(MP_BC2, na.rm = TRUE)
   Var10_MP_BC2 <- 10 * var(MP_BC2, na.rm = TRUE)
   Bias_MP_BC2  <- Est_MP_BC2 - true_value_CB[i, "TrueMP"]
   Rbias100_MP_BC2 <- 100 * (Est_MP_BC2 - true_value_CB[i, "TrueMP"]) / true_value_CB[i, "TrueMP"]
-  
+
   result_MP <- data.frame(
     Case = i, N = N,
     TrueMP = t(true_value_CB[i, c(3)]),
@@ -426,7 +387,7 @@ Simulation_summary_CB <- function(df, i, N, alpha = 0) {
     Bias2 = round(Bias_MP_BC2, 5),
     RBias2 = round(Rbias100_MP_BC2, 5)
   )
-  
+
   return(list(result_MP))
 }
 
@@ -482,55 +443,8 @@ write.csv(result_MP_CB_trimmed, paste0(result_folder, 'Simul_result_CB_MP_trimme
 write.csv(result_CB_separation_counts, paste0(result_folder, 'Simul_result_CB_separation_counts_TE.csv'), row.names = FALSE)
 write.csv(result_CB_trimming_counts, paste0(result_folder, 'Simul_result_CB_trimming_counts_TE.csv'), row.names = FALSE)
 
-# ------------------------------------------------------------
 # 4) 3 x 3 figure: rows=main Case, columns=sample size
-# ------------------------------------------------------------
 method_labels <- c(Est = 'Ordinary', Est1 = 'BC1', Est2 = 'BC2')
-# plot_MP_RBias_CB <- function(results, summary_name) {
-#   results <- results %>% filter(Method %in% names(method_labels))
-#   results$Estimator <- factor(method_labels[as.character(results$Method)],
-#                               levels = c('Ordinary', 'BC1', 'BC2'))
-#   results$Case <- factor(results$Case, levels = case_values,
-#                          labels = sprintf('Case %d\nTrue MP = %.3f', case_values, base_MP[case_values]))
-#   results$N <- factor(results$N, levels = N_values, labels = paste0('n = ', N_values))
-#   results$RBias_plot <- pmin(abs(results$RBias), 10)
-#   ggplot(results, aes(x = TrueTE, y = RBias_plot, color = Estimator,
-#                       shape = Estimator, linetype = Estimator, group = Estimator)) +
-#     geom_hline(yintercept = 0, color = 'grey45', linetype = 'dashed', linewidth = 0.4) +
-#     geom_line(linewidth = 0.9) +
-#     geom_point(size = 2.8) +
-#     facet_grid(Case ~ N) +
-#     scale_x_continuous(breaks = TE_values, labels = sprintf('%.2f', TE_values)) +
-#     scale_y_continuous(transform = scales::pseudo_log_trans(sigma = 10),
-#                        breaks = c(0, 1, 2, 3, 4, 10), labels = expression(0, 1, 2, 3, 4, "" >= 10),
-#                        limits = c(0, 10), expand = expansion(mult = 0.08)) +
-#     scale_color_manual(values = c(Ordinary = '#333333', BC1 = '#0072B2', BC2 = '#D55E00'), drop = FALSE) +
-#     scale_shape_manual(values = c(Ordinary = 16, BC1 = 17, BC2 = 15), drop = FALSE) +
-#     scale_linetype_manual(values = c(Ordinary = 'solid', BC1 = 'dashed', BC2 = 'dotted'), drop = FALSE) +
-#     labs(x = 'True TE = True NDE + True NIE',
-#          y = 'Absolute relative bias of MP (%)',
-#          # title = 'CB: MP absolute relative bias according to the range of true total effect',
-#          # subtitle = summary_name,
-#          color = NULL, shape = NULL, linetype = NULL) +
-#     theme_bw(base_size = 16) +
-#     theme(
-#       legend.position = 'bottom',
-#       legend.text = element_text(size = 15),
-#       legend.key.width = grid::unit(1.2, 'cm'),
-#       
-#       axis.title = element_text(size = 17),
-#       axis.text.x = element_text(
-#         size = 14, color = 'black', angle = 45, hjust = 1
-#       ),
-#       axis.text.y = element_text(size = 14, color = 'black'),
-#       
-#       strip.text = element_text(size = 14),
-#       strip.text.y = element_text(angle = 0),
-#       
-#       plot.title = element_text(size = 16),
-#       panel.grid.minor = element_blank()
-#     )
-# }
 plot_MP_RBias_CB <- function(results, summary_name) {
   results <- results %>%
     filter(
@@ -551,7 +465,7 @@ plot_MP_RBias_CB <- function(results, summary_name) {
     results$N, levels = N_values, labels = paste0('n = ', N_values)
   )
   results$RBias_plot <- pmin(abs(results$RBias), 25)
-  
+
   ggplot(
     results,
     aes(
@@ -582,20 +496,17 @@ plot_MP_RBias_CB <- function(results, summary_name) {
       y = 'Absolute relative bias of MP (%)',
       color = NULL, shape = NULL, linetype = NULL
     ) +
-    # scale_color_manual(
-    #   values = c(Ordinary = 'black', BC1 = '#00BA38', BC2 = '#619CFF')
-    # ) +
     theme_bw(base_size = 16) +
     theme(
       legend.position = 'bottom',
       legend.text = element_text(size = 15),
-      
+
       axis.title = element_text(size = 17),
       axis.text.x = element_text(
         size = 14, color = 'black', angle = 45, hjust = 1
       ),
       axis.text.y = element_text(size = 14, color = 'black'),
-      
+
       strip.text = element_text(size = 14),
       strip.text.y = element_text(angle = -90),
       strip.background = element_blank(),

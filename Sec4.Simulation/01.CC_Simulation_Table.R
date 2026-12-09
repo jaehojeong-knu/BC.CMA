@@ -1,32 +1,17 @@
-# ============================================================
-# 01.CC_Simulation.R
-# ------------------------------------------------------------
-# Simulation script for Continuous Outcome and Continuous Mediator case
-# corresponding to Section 4.1 in the manuscript.
-#
-# This script performs:
-#   1) Parameter setting and true-value calculation
-#   2) Monte Carlo simulation for multiple sample sizes
-#   3) Estimation of NDE, NIE, MP and their bias-corrected versions
-#   4) Summary and visualization-ready data generation
-#
-# Dependencies:
-#   - Requires 00.basic_functions.R and 01.CC_functions.R
-# ============================================================
+# CC main simulation for manuscript Section 4.1.
+# Run from the project root containing functions/.
 
 source('./functions/00.basic_functions.R')
 source('./functions/01.CC_functions.R')
 
-# ------------------------------------------------------------
+dir.create("./Sec4.Simulation/Simulation_data/01.CC_data/", recursive = TRUE, showWarnings = FALSE)
+
 # 1) Parameter and True-Value Setting
-# ------------------------------------------------------------
-# Set exposure levels (x1, x2), covariate value u, and parameter sets.
 u  <- 4
 x1 <- 1
 x2 <- 0
 
 # Three parameter sets roughly targeting MP ≈ 50%, 30%, and 10%
-# (Mediator model parameters: th*, Outcome model parameters: beta*)
 th1   <- c(-3.00, 0.35, 0.50)
 beta1 <- c(0.50, 2.00, 1.55, 1.00, 1.00)
 
@@ -55,25 +40,15 @@ for (m in 1:3) {
 }
 true_value_CC <- cbind(TrueNDE, TrueNIE, TrueMP, t(beta_true), t(theta_true)); true_value_CC
 
-
-
-# ------------------------------------------------------------
 # 2) Simulation Data Containers
-# ------------------------------------------------------------
-# Pre-allocate arrays for Monte Carlo results.
 CASE.NIE    <- array()
 CASE.NDE    <- array()
 CASE.MP     <- array()
 CASE.MP_BC1 <- array(); CASE.MP_BC2 <- array()
 
-
-# ------------------------------------------------------------
 # 2-1) Simulation Loop (Data Generation → Estimation → Store)
-# ------------------------------------------------------------
 # Both CC models are linear; logistic separation is not applicable.
 separation_summary <- data.frame()
-# For each scenario i and sample size N, run M Monte Carlo iterations.
-# [PERFORMANCE] Main Monte Carlo PSOCK worker setting (Mac/Windows).
 # main_workers=1L uses original, strictly serial code.
 # main_workers>1L generates ALL Surv.sim draws on parent in the old order;
 # only deterministic model fitting and BCA are distributed.
@@ -105,7 +80,7 @@ for (i in c(1, 2, 3)) {
     theta_sim <- theta_true[, i]
     beta_sim  <- beta_true[, i]
     M <- 5000
-    
+
     # Reset all results for this scenario; skipped rows remain NA.
     CASE.NIE <- rep(NA_real_, M)
     CASE.NDE <- rep(NA_real_, M)
@@ -115,22 +90,18 @@ for (i in c(1, 2, 3)) {
     CASE.separation_med <- rep(FALSE, M)
     CASE.separation_out <- rep(FALSE, M)
     # Keep the original fixed M draws. Separated draws are not replaced.
-    
-    ############################# Simulation ##############################
+
     if (is.null(main_cluster)) {
     for (m in 1:M) {
-      
-      # --------------------------------------------------------
+
       # Data Generation
-      # --------------------------------------------------------
       Dat <- Surv.sim.cc(n = N, beta = beta_sim, theta = theta_sim)
       Xc <- Dat$x[, 1]; Mc <- Dat$x[, 2]; Uc <- Dat$x[, 3:ncol(Dat$x)]
       Yc <- Dat$y
       data <- data.frame(Yc, Xc, Mc, Uc)
-      # [SPEED] Same reusable mediator/outcome design matrices as BC and BB.
       .fast_med <- FAST_design(data, "mediator")
       .fast_out <- FAST_design(data, "outcome")
-      
+
       # Build model formulas depending on the dimensionality of U
       if (is.null(colnames(Uc)) == TRUE) {
         med_formula <- as.formula("Mc ~ Xc + Uc")
@@ -139,12 +110,9 @@ for (i in c(1, 2, 3)) {
         med_formula <- as.formula(paste0("Mc ~ Xc + ", paste0(colnames(Uc), collapse = "+")))
         out_formula <- as.formula(paste0("Yc ~ Xc + Mc + Xc:Mc + ", paste0(colnames(Uc), collapse = "+")))
       }
-      
-      # --------------------------------------------------------
+
       # Mediation Model (Linear for Continuous Mediator)
-      # --------------------------------------------------------
       Med <- FAST_fit_lm(med_formula, data = data, role = "mediator", design = .fast_med)
-      # Skip this iteration if coefficients contain NA
       if (any(is.na(coef(Med)))) {
         cat(paste0("NA detected in mediation model at iteration ", m, ". Skipping...\n"))
         next
@@ -152,12 +120,9 @@ for (i in c(1, 2, 3)) {
       th        <- summary(Med)$coefficients[, 1]  # theta estimates
       sig_theta <- vcov(Med)                       # Var-Cov of theta
       sig2_med  <- summary(Med)$sigma^2            # Residual variance (mediator)
-      
-      # --------------------------------------------------------
+
       # Outcome Model (Linear for Continuous Outcome)
-      # --------------------------------------------------------
       Outcome <- FAST_fit_lm(out_formula, data = data, role = "outcome", design = .fast_out)
-      # Skip this iteration if coefficients contain NA
       if (any(is.na(coef(Outcome)))) {  
         cat(paste0("NA detected in outcome model at iteration ", m, ". Skipping...\n"))
         next
@@ -167,24 +132,18 @@ for (i in c(1, 2, 3)) {
       beta <- c(beta[1], beta[2], beta[3], beta[length(beta)], beta[4:(length(beta) - 1)])
       sig_beta     <- vcov(Outcome)            # Var-Cov of beta
       sig2_outcome <- summary(Outcome)$sigma^2 # Residual variance
-      
-      # --------------------------------------------------------
+
       # Joint Covariance–Variance Matrix of (beta, theta)
-      # --------------------------------------------------------
       COV <- VAR.C(beta = beta, th = th, u = u, sig.beta = sig_beta, sig.th = sig_theta)
-      
-      # --------------------------------------------------------
+
       # Leading coefficient-induced bias for eta = (beta, theta)
-      # --------------------------------------------------------
       b_eta <- FAST_joint_bias_coefficient(
         case_name = "CC", outcome_fit = Outcome, mediator_fit = Med,
         beta = beta, th = th,
         outcome_design = .fast_out, mediator_design = .fast_med,
         outcome_cov = sig_beta, mediator_cov = sig_theta)
 
-      # --------------------------------------------------------
       # Estimation (Ordinary + Bias-Corrected)
-      # --------------------------------------------------------
       CASE.CMA       <- BCA.cc(beta = beta, th = th, u = u, x1 = x1, x2 = x2,
                                COV = COV, b_eta = b_eta, n = nrow(data))
       CASE.NIE[m]    <- CASE.CMA$NIE
@@ -192,14 +151,12 @@ for (i in c(1, 2, 3)) {
       CASE.MP[m]     <- CASE.CMA$MP
       CASE.MP_BC1[m] <- CASE.CMA$MP_BC1
       CASE.MP_BC2[m] <- CASE.CMA$MP_BC2
-      
+
       if (m %% 100L == 0L || m == M) print(paste0("End ", i, " / ", N, " / ", m, " / ", M))
     }
     } else {
-    # [PERFORMANCE] Main simulation: original draws on parent, deterministic fits on workers.
     for (.start in seq.int(1L, M, by = main_batch_size)) {
       .ids <- seq.int(.start, min(M, .start + main_batch_size - 1L))
-      # Unchanged Surv.sim call and RNG order relative to original for(m in 1:M).
       .datasets <- lapply(.ids, function(.m) Surv.sim.cc(n = N, beta = beta_sim, theta = theta_sim))
       .parts <- split(seq_along(.datasets), rep(seq_len(length(main_cluster)), length.out=length(.datasets)))
       .tasks <- lapply(.parts, function(.idx) .datasets[.idx])
@@ -224,7 +181,7 @@ for (i in c(1, 2, 3)) {
       print(paste0("End ", i, " / ", N, " / ", max(.ids), " / ", M))
     }
     }
-    
+
     # Count separated replications once, even if both models separate.
     scenario_counts <- data.frame(
       Case = i, N = N, Total = M,
@@ -237,10 +194,8 @@ for (i in c(1, 2, 3)) {
     )
     separation_summary <- rbind(separation_summary, scenario_counts)
     print(scenario_counts)
-    
-    # --------------------------------------------------------
+
     # Save raw simulation outputs for this (i, N)
-    # --------------------------------------------------------
     assign(
       paste0("LIST_CC_i", i, "_N", N),
       data.frame(
@@ -255,7 +210,7 @@ for (i in c(1, 2, 3)) {
         separation_any = CASE.separation_med | CASE.separation_out
       )
     )
-    
+
     write.csv(
       get(paste0("LIST_CC_i", i, "_N", N)),
       paste0(
@@ -267,8 +222,6 @@ for (i in c(1, 2, 3)) {
   }
 }
 
-
-# [PERFORMANCE] Release worker processes after all main MC fits.
 if (!is.null(main_cluster)) {
   parallel::stopCluster(main_cluster)
   main_cluster <- NULL
@@ -281,17 +234,13 @@ write.csv(
   row.names = FALSE
 )
 
-# ------------------------------------------------------------
 # 3-1) Load Simulation Data & Prepare for Summary
-# ------------------------------------------------------------
-# Read back the saved CSV files for selected N and cases.
 folder_path <- "./Sec4.Simulation/Simulation_data/01.CC_data/"
 
 i_values     <- 1:3
 N_values     <- c(100, 200, 300, 600)
 CC_data_list <- list()
 
-# Load all (i, N) datasets
 for (i in i_values) {
   for (N in N_values) {
     var_name  <- paste0("LIST_CC_i", i, "_N", N)
@@ -300,11 +249,7 @@ for (i in i_values) {
   }
 }
 
-# ------------------------------------------------------------
 # 3-2) Prepare for alpha-trimmed Summary
-# ------------------------------------------------------------
-# Append after the existing CC summary section.
-# Run after true_value_CC and make_csvfile() have been loaded.
 alpha_trim <- 0.001  # Remove this fraction from EACH tail of each estimate column.
 stopifnot(length(alpha_trim) == 1L, is.finite(alpha_trim), alpha_trim >= 0, alpha_trim < 0.5)
 # Keep the middle values of ONE column after removing NA/NaN.
@@ -316,9 +261,7 @@ alpha_trim_values <- function(x, alpha) {
   sort(x)[seq.int(k + 1, length(x) - k)]
 }
 
-# ------------------------------------------------------------
 # 4) Summary Calculations (Bias, Relative Bias, Variance)
-# ------------------------------------------------------------
 # Output tables for MP.
 result_MP <- data.frame(
   Case = 0, N = 0, TrueMP = 0,
@@ -331,26 +274,26 @@ result_MP <- data.frame(
 # (i, N are parsed from the object/file names)
 # alpha = 0: overall; alpha = alpha_trim: trimmed.
 Simulation_summary_CC <- function(df, i, N, alpha = 0) {
-  
-  #### MP
+
+  # MP
   MP <- alpha_trim_values(df$MP, alpha)
   Est_MP        <- mean(MP, na.rm = TRUE)
   Var10_MP      <- 10 * var(MP, na.rm = TRUE)
   Bias_MP       <- Est_MP - true_value_CC[i, "TrueMP"]
   Rbias100_MP   <- 100 * (Est_MP - true_value_CC[i, "TrueMP"]) / true_value_CC[i, "TrueMP"]
-  
+
   MP_BC1 <- alpha_trim_values(df$MP_BC1, alpha)
   Est_MP_BC1    <- mean(MP_BC1, na.rm = TRUE)
   Var10_MP_BC1  <- 10 * var(MP_BC1, na.rm = TRUE)
   Bias_MP_BC1   <- Est_MP_BC1 - true_value_CC[i, "TrueMP"]
   Rbias100_MP_BC1 <- 100 * (Est_MP_BC1 - true_value_CC[i, "TrueMP"]) / true_value_CC[i, "TrueMP"]
-  
+
   MP_BC2 <- alpha_trim_values(df$MP_BC2, alpha)
   Est_MP_BC2    <- mean(MP_BC2, na.rm = TRUE)
   Var10_MP_BC2  <- 10 * var(MP_BC2, na.rm = TRUE)
   Bias_MP_BC2   <- Est_MP_BC2 - true_value_CC[i, "TrueMP"]
   Rbias100_MP_BC2 <- 100 * (Est_MP_BC2 - true_value_CC[i, "TrueMP"]) / true_value_CC[i, "TrueMP"]
-  
+
   result_MP <- data.frame(
     Case = i, N = N,
     TrueMP = t(true_value_CC[i, c(3)]),
@@ -376,20 +319,19 @@ final_list_trimmed <- list(result_MP)
 result_CC_separation_counts <- NULL
 result_CC_trimming_counts <- NULL
 
-# Run summaries across all loaded datasets
 for (i in i_values) {
   for (N in N_values) {
     var_name <- paste0("LIST_CC_i", i, "_N", N)
     df <- CC_data_list[[var_name]]
-    
+
     # Overall: use all non-missing estimates, including extreme values.
     temp_overall <- Simulation_summary_CC(df, i, N, alpha = 0)
     final_list_overall[[1]] <- rbind(final_list_overall[[1]], temp_overall[[1]])
-    
+
     # Trimmed: calculate each column after removing both tails.
     temp_trimmed <- Simulation_summary_CC(df, i, N, alpha = alpha_trim)
     final_list_trimmed[[1]] <- rbind(final_list_trimmed[[1]], temp_trimmed[[1]])
-    
+
     # Both CC models are linear, so logistic separation is not applicable.
     # Missing CC estimates are not counted as separation.
     separation_counts <- data.frame(
@@ -401,7 +343,7 @@ for (i in i_values) {
       Separation_pct = if (nrow(df) > 0) 0 else NA_real_
     )
     result_CC_separation_counts <- rbind(result_CC_separation_counts, separation_counts)
-    
+
     # Trimming counts exclude NA/NaN and are recorded separately for each column.
     # Do not add these columns: different estimates can trim different replications.
     trimming_counts <- data.frame(
@@ -414,14 +356,10 @@ for (i in i_values) {
   }
 }
 
-# Keep the existing publication-table format.
 result_MP_CC_overall <- make_csvfile(final_list_overall[[1]])
 result_MP_CC_trimmed <- make_csvfile(final_list_trimmed[[1]])
 
-# ------------------------------------------------------------
 # 5) Save Results
-# Reformat to publication-ready CSV
-# ------------------------------------------------------------
 result_folder <- "./Sec4.Simulation/Simulation_result/01.CC_result/"
 dir.create(result_folder, recursive = TRUE, showWarnings = FALSE)
 
@@ -434,8 +372,3 @@ print(result_MP_CC_overall)
 print(result_MP_CC_trimmed)
 print(result_CC_separation_counts)
 print(result_CC_trimming_counts)
-
-
-
-
-

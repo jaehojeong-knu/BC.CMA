@@ -243,4 +243,5 @@ Result_boot <- Result_boot %>% arrange(gender, age, educ)
 # ------------------------------------------------------------
 # (Optional) Save outputs
 # ------------------------------------------------------------
+dir.create("./Sec5.Data_application/Data_application_result/", recursive = TRUE, showWarnings = FALSE)
 save(Result_boot,file="./Sec5.Data_application/Data_application_result/01.BC_application.RData")
