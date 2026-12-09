@@ -39,14 +39,11 @@ BC.CMA/
 │   ├── BC_Simulation_TE.R        
 │   ├── BB_Simulation_CP.R    
 │   ├── BB_Simulation_Table.R      
-│   ├── BB_Simulation_TE.R       
-│   ├── Simulation_data/ 
-│   └── Simulation_result/   
+│   ├── BB_Simulation_TE.R   
 │
 └── Sec5.Data_application/    # Section 5: Real-data applications
     ├── 01.BC_Data_application.R
     ├── 02.BB_Data_application.R
-    └── Data_application_result/
 ```
 
 ---
@@ -132,9 +129,10 @@ source("./Sec4.Simulation/02.CB_Simulation_CP.R")     # Supplementary Table 2
 source("./Sec4.Simulation/02.CB_Simulation_CP.R")     # Supplementary Table 2
 ```
 
-Simulation results are automatically saved under:
+Simulation results and data are automatically saved under:
 ```
-./Sec4.Simulation/Simulation_result/
+./Sec4.Simulation/Simulation_data/...
+./Sec4.Simulation/Simulation_result/...
 ```
 
 
