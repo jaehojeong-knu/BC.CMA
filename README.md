@@ -27,11 +27,19 @@ BC.CMA/
 │   ├── 03.BC_functions.R
 │   └── 04.BB_functions.R
 │
-├── Sec4.Simulation/          # Section 4: Monte Carlo simulations
-│   ├── CC_Simulation.R       
-│   ├── CB_Simulation.R       
-│   ├── BC_Simulation.R       
-│   ├── BB_Simulation.R       
+├── Sec4.Simulation/          # Section 4: Monte Carlo simulations 
+│   ├── CC_Simulation_CP.R    
+│   ├── CC_Simulation_Table.R       
+│   ├── CC_Simulation_TE.R          
+│   ├── CB_Simulation_CP.R     
+│   ├── CB_Simulation_Table.R        
+│   ├── CB_Simulation_TE.R      
+│   ├── BC_Simulation_CP.R   
+│   ├── BC_Simulation_Table.R     
+│   ├── BC_Simulation_TE.R        
+│   ├── BB_Simulation_CP.R    
+│   ├── BB_Simulation_Table.R      
+│   ├── BB_Simulation_TE.R       
 │   ├── Simulation_data/ 
 │   └── Simulation_result/   
 │
@@ -84,19 +92,22 @@ renv::restore()
 Key packages required for this project include:
 ```r
 install.packages(c(
-  "dplyr", "stringr", "data.table",
+  "dplyr", "stringr", "data.table", "reshape2",
   "ggplot2", "psych", "boot",
-  "medflex", "mediation"
+  "medflex", "mediation", "detectseparation", "ggbreak"
 ))
 
 library(dplyr)
+library(reshape2)
 library(stringr)
 library(data.table)
 library(ggplot2)
 library(psych)
-library(boot)
 library(medflex)
 library(mediation)
+library(boot)
+library(detectseparation)
+library(ggbreak)
 ```
 
 
@@ -104,10 +115,21 @@ library(mediation)
 
 Each simulation scenario can be executed independently:
 ```r
-source("./Sec4.Simulation/01.CC_Simulation.R")  # Subsection 4.1
-source("./Sec4.Simulation/02.CB_Simulation.R")  # Subsection 4.2
-source("./Sec4.Simulation/03.BC_Simulation.R")  # Subsection 4.3
-source("./Sec4.Simulation/04.BB_Simulation.R")  # Subsection 4.4
+source("./Sec4.Simulation/01.CC_Simulation_Table.R")  # Subsection 4.1 Table 1
+source("./Sec4.Simulation/01.CC_Simulation_TE.R")     # Subsection 4.1 Figure 2
+source("./Sec4.Simulation/02.CB_Simulation_Table.R")  # Subsection 4.2 Table 2
+source("./Sec4.Simulation/02.CB_Simulation_TE.R")     # Subsection 4.2 Figure 3
+source("./Sec4.Simulation/03.BC_Simulation_Table.R")  # Subsection 4.3 Table 3
+source("./Sec4.Simulation/03.BC_Simulation_TE.R")     # Subsection 4.3 Figure 4
+source("./Sec4.Simulation/04.BB_Simulation_Table.R")  # Subsection 4.4 Table 4
+source("./Sec4.Simulation/04.BB_Simulation_TE.R")     # Subsection 4.4 Figure 5
+```
+
+```r
+source("./Sec4.Simulation/01.CC_Simulation_CP.R")  # Supplementary Table 1
+source("./Sec4.Simulation/01.CC_Simulation_CP.R")     # Supplementary Table 1
+source("./Sec4.Simulation/02.CB_Simulation_CP.R")  # Supplementary Table 2
+source("./Sec4.Simulation/02.CB_Simulation_CP.R")     # Supplementary Table 2
 ```
 
 Simulation results are automatically saved under:
