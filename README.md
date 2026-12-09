@@ -126,9 +126,9 @@ source("./Sec4.Simulation/04.BB_Simulation_TE.R")     # Subsection 4.4 Figure 5
 ```
 
 ```r
-source("./Sec4.Simulation/01.CC_Simulation_CP.R")  # Supplementary Table 1
 source("./Sec4.Simulation/01.CC_Simulation_CP.R")     # Supplementary Table 1
-source("./Sec4.Simulation/02.CB_Simulation_CP.R")  # Supplementary Table 2
+source("./Sec4.Simulation/01.CC_Simulation_CP.R")     # Supplementary Table 1
+source("./Sec4.Simulation/02.CB_Simulation_CP.R")     # Supplementary Table 2
 source("./Sec4.Simulation/02.CB_Simulation_CP.R")     # Supplementary Table 2
 ```
 
