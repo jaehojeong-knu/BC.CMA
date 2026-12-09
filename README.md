@@ -8,7 +8,7 @@ This repository provides reproducible R project for the manuscript **“Bias-cor
 ## Overview
 
 
-It contains all R scripts used in the manuscript, including Monte Carlo simulations (Section 4) and real-data applications (Section 5). It introduces two likelihood-based bias-correction methods (BC1 and BC2) for causal mediation analysis (CMA). These methods address **transformation-induced finite-sample bias** in estimating the natural direct effect (NDE), natural indirect effect (NIE), and mediation proportion (MP).
+It contains all R scripts used in the manuscript, including Monte Carlo simulations (Section 4, Supplementary Material F) and real-data applications (Section 5). It introduces two likelihood-based bias-correction methods (BC1 and BC2) for causal mediation analysis (CMA).
 
 ---
 
